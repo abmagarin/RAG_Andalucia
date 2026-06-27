@@ -1,0 +1,328 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Consultor RAG - Elecciones Andalucía</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <style>
+      /* Estilos personalizados para scrollbars y markdown simple */
+      .custom-scrollbar::-webkit-scrollbar {
+        width: 6px;
+      }
+      .custom-scrollbar::-webkit-scrollbar-track {
+        background: transparent;
+      }
+      .custom-scrollbar::-webkit-scrollbar-thumb {
+        background: #cbd5e1;
+        border-radius: 4px;
+      }
+      .custom-scrollbar::-webkit-scrollbar-thumb:hover {
+        background: #94a3b8;
+      }
+    </style>
+  </head>
+  <body
+    class="bg-slate-50 text-slate-800 font-sans h-screen flex flex-col overflow-hidden"
+  >
+    <header
+      class="bg-white border-b border-slate-200 px-6 py-4 flex justify-between items-center z-10 shrink-0"
+    >
+      <div class="flex items-center gap-3">
+        <div
+          class="bg-emerald-600 text-white p-2 rounded-xl shadow-md shadow-emerald-100"
+        >
+          <i data-lucide="vote" class="w-6 h-6"></i>
+        </div>
+        <div>
+          <h1 class="text-lg font-bold text-slate-900 tracking-tight">
+            Elecciones Andalucía
+          </h1>
+          <p class="text-xs text-slate-500 font-medium">
+            Asistente de Extracción de Datos de Programas Electorales
+          </p>
+        </div>
+      </div>
+      <div
+        class="flex items-center gap-2 text-xs bg-slate-100 text-slate-600 px-3 py-1.5 rounded-full font-medium"
+      >
+        <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+        RAG + Re-Ranking Activo
+      </div>
+    </header>
+
+    <div class="flex flex-1 overflow-hidden relative">
+      <main class="flex-1 flex flex-col h-full bg-slate-50">
+        <div
+          id="chat-container"
+          class="flex-1 overflow-y-auto p-6 space-y-6 custom-scrollbar"
+        >
+          <div class="flex gap-4 max-w-3xl mx-auto items-start">
+            <div class="bg-emerald-600 text-white p-2 rounded-lg shrink-0">
+              <i data-lucide="bot" class="w-5 h-5"></i>
+            </div>
+            <div
+              class="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm"
+            >
+              <p class="text-sm leading-relaxed text-slate-700">
+                ¡Hola! Soy el sistema automatizado de extracción de datos. Hazme
+                cualquier pregunta objetiva sobre las propuestas de los
+                programas electorales de Andalucía (vivienda, economía, sanidad,
+                etc.) y te mostraré la información exacta junto con sus
+                documentos fuente.
+              </p>
+            </div>
+          </div>
+        </div>
+
+        <div class="p-4 bg-white border-t border-slate-200 shrink-0">
+          <form
+            id="query-form"
+            class="max-w-3xl mx-auto relative flex items-center"
+          >
+            <input
+              type="text"
+              id="prompt-input"
+              placeholder="Pregunta algo (ej. ¿Qué propone el PSOE y el PP en vivienda?)..."
+              class="w-full pl-4 pr-12 py-3.5 bg-slate-50 border border-slate-200 rounded-2xl text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:bg-white transition-all text-slate-900 placeholder:text-slate-400"
+              required
+            />
+            <button
+              type="submit"
+              id="send-btn"
+              class="absolute right-2 bg-emerald-600 hover:bg-emerald-700 text-white p-2 rounded-xl transition-all shadow-md shadow-emerald-100 disabled:opacity-50"
+            >
+              <i data-lucide="send" class="w-4 h-4"></i>
+            </button>
+          </form>
+        </div>
+      </main>
+
+      <aside
+        id="sources-panel"
+        class="w-96 bg-white border-l border-slate-200 h-full flex flex-col transform translate-x-full lg:translate-x-0 transition-transform duration-300 absolute lg:relative right-0 top-0 z-20 shadow-xl lg:shadow-none"
+      >
+        <div
+          class="p-4 border-b border-slate-100 flex justify-between items-center shrink-0 bg-slate-50/50"
+        >
+          <div class="flex items-center gap-2">
+            <i data-lucide="file-text" class="w-5 h-5 text-slate-500"></i>
+            <h2 class="font-bold text-slate-800 text-sm">
+              Fuentes de Información
+            </h2>
+          </div>
+          <button
+            onclick="toggleSources()"
+            class="lg:hidden text-slate-400 hover:text-slate-600"
+          >
+            <i data-lucide="x" class="w-5 h-5"></i>
+          </button>
+        </div>
+        <div
+          id="sources-container"
+          class="flex-1 overflow-y-auto p-4 space-y-4 custom-scrollbar bg-white"
+        >
+          <div
+            class="text-center py-8 text-slate-400 text-xs flex flex-col items-center gap-2"
+          >
+            <i data-lucide="layers" class="w-8 h-8 text-slate-300"></i>
+            Las fuentes verificadas aparecerán aquí cuando hagas una consulta.
+          </div>
+        </div>
+      </aside>
+    </div>
+
+    <button
+      onclick="toggleSources()"
+      class="lg:hidden fixed bottom-20 right-4 bg-slate-800 text-white p-3 rounded-full shadow-lg z-30"
+    >
+      <i data-lucide="file-text" class="w-6 h-6"></i>
+    </button>
+
+    <script>
+      // Inicializar los iconos de Lucide
+      lucide.createIcons();
+
+      const API_URL = "http://localhost:8000/api/consultar";
+      const form = document.getElementById("query-form");
+      const input = document.getElementById("prompt-input");
+      const chatContainer = document.getElementById("chat-container");
+      const sourcesContainer = document.getElementById("sources-container");
+      const sendBtn = document.getElementById("send-btn");
+
+      // Alternar visibilidad del panel de fuentes en móviles
+      function toggleSources() {
+        const panel = document.getElementById("sources-panel");
+        panel.classList.toggle("translate-x-full");
+      }
+
+      // Formatear las respuestas de texto convirtiendo los saltos de línea y viñetas
+      function formatMarkdown(text) {
+        return text
+          .replace(/\n/g, "<br>")
+          .replace(
+            /•\s(.*?)<br>/g,
+            '<li class="ml-4 list-disc text-slate-700 font-normal">$1</li>',
+          )
+          .replace(
+            /-\s(.*?)<br>/g,
+            '<li class="ml-4 list-disc text-slate-700 font-normal">$1</li>',
+          );
+      }
+
+      // Listener del Formulario
+      form.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const queryText = input.value.trim();
+        if (!queryText) return;
+
+        // Bloquear interfaz mientras carga
+        input.value = "";
+        input.disabled = true;
+        sendBtn.disabled = true;
+
+        // 1. Renderizar la pregunta del usuario en el Chat
+        chatContainer.innerHTML += `
+                <div class="flex gap-4 max-w-3xl mx-auto items-start justify-end">
+                    <div class="bg-slate-800 text-white rounded-2xl p-4 shadow-sm max-w-[85%]">
+                        <p class="text-sm leading-relaxed">${queryText}</p>
+                    </div>
+                </div>
+            `;
+
+        // Renderizar un esqueleto / loader de carga
+        const loaderId = "loader-" + Date.now();
+        chatContainer.innerHTML += `
+                <div id="${loaderId}" class="flex gap-4 max-w-3xl mx-auto items-start animate-pulse">
+                    <div class="bg-emerald-600 text-white p-2 rounded-lg shrink-0">
+                        <i data-lucide="loader-2" class="w-5 h-5 animate-spin"></i>
+                    </div>
+                    <div class="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm w-full space-y-2">
+                        <div class="h-4 bg-slate-200 rounded w-1/4"></div>
+                        <div class="h-3 bg-slate-200 rounded w-3/4"></div>
+                        <div class="h-3 bg-slate-200 rounded w-1/2"></div>
+                    </div>
+                </div>
+            `;
+        lucide.createIcons();
+        chatContainer.scrollTop = chatContainer.scrollHeight;
+
+        try {
+          // 2. Llamada a la API de FastAPI usando Query Parameters
+          const response = await fetch(
+            `${API_URL}?prompt=${encodeURIComponent(queryText)}`,
+            {
+              method: "POST",
+              headers: { accept: "application/json" },
+            },
+          );
+
+          if (!response.ok)
+            throw new Error("Error en la respuesta del servidor");
+
+          const data = await response.json();
+
+          // Quitar el loader
+          document.getElementById(loaderId).remove();
+
+          // Generar los chips visuales de los partidos detectados
+          let partyChips = "";
+          if (
+            data.partidos_detectados &&
+            data.partidos_detectados[0] !== "None"
+          ) {
+            partyChips =
+              `<div class="flex flex-wrap gap-1.5 mb-2">` +
+              data.partidos_detectados
+                .map(
+                  (p) =>
+                    `<span class="px-2 py-0.5 bg-emerald-50 text-emerald-700 text-[10px] font-bold rounded-md border border-emerald-200/60 uppercase">${p}</span>`,
+                )
+                .join("") +
+              `</div>`;
+          }
+
+          // 3. Renderizar la respuesta final estructurada de la IA
+          chatContainer.innerHTML += `
+                    <div class="flex gap-4 max-w-3xl mx-auto items-start">
+                        <div class="bg-emerald-600 text-white p-2 rounded-lg shrink-0 shadow-sm">
+                            <i data-lucide="bot" class="w-5 h-5"></i>
+                        </div>
+                        <div class="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm w-full">
+                            ${partyChips}
+                            <div class="text-sm leading-relaxed text-slate-800 font-medium">
+                                ${formatMarkdown(data.respuesta)}
+                            </div>
+                        </div>
+                    </div>
+                `;
+
+          if (data.fuentes && data.fuentes.length > 0) {
+            sourcesContainer.innerHTML = ""; // Limpiar texto de placeholder
+            data.fuentes.forEach((src) => {
+              // Determinar color por score
+              const scoreColor =
+                src.score > 0.8
+                  ? "text-emerald-600 bg-emerald-50 border-emerald-100"
+                  : "text-amber-600 bg-amber-50 border-amber-100";
+
+              // CONSTRUCCIÓN DEL ENLACE AL PDF CON PARÁMETRO DE PÁGINA
+              // Esto genera algo como: http://localhost:8000/documents/PSOE.pdf#page=26
+              const urlPdf = `http://localhost:8000/documents/${src.archivo}#page=${src.pagina}`;
+
+              sourcesContainer.innerHTML += `
+                    <div class="p-3 bg-slate-50 rounded-xl border border-slate-200/80 hover:border-emerald-300 hover:bg-emerald-50/10 transition-all text-xs space-y-2 relative group">
+                        <div class="flex justify-between items-center font-bold text-slate-700">
+                            <div class="flex items-center gap-1.5 truncate">
+                                <i data-lucide="file" class="w-3.5 h-3.5 text-slate-400"></i>
+                                <span class="truncate">${src.archivo}</span>
+                            </div>
+                            <span class="px-1.5 py-0.5 rounded text-[10px] bg-slate-200 text-slate-700 font-semibold">Pág. ${src.pagina}</span>
+                        </div>
+                        
+                        <p class="text-slate-600 leading-normal italic bg-white p-2 rounded-lg border border-slate-100 font-normal line-clamp-4 hover:line-clamp-none transition-all cursor-pointer">
+                            "${src.texto}"
+                        </p>
+                        
+                        <div class="flex items-center justify-between text-[10px] pt-1 border-t border-slate-200/50">
+                            <span class="text-slate-400">Relevancia de Re-ranking:</span>
+                            <span class="px-1.5 py-0.5 rounded font-mono font-bold border ${scoreColor}">${src.score.toFixed(4)}</span>
+                        </div>
+
+                        <a href="${urlPdf}" target="_blank" 
+                        class="absolute bottom-2 right-2 bg-slate-800 hover:bg-emerald-600 text-white px-2 py-1 rounded md:opacity-0 group-hover:opacity-100 transition-opacity flex items-center gap-1 font-medium shadow-sm">
+                            <i data-lucide="external-link" class="w-3 h-3"></i>
+                            <span>Abrir PDF</span>
+                        </a>
+                    </div>
+                `;
+            });
+          } else {
+            sourcesContainer.innerHTML = `<div class="text-center py-8 text-slate-400 text-xs">No se utilizaron fuentes documentales.</div>`;
+          }
+        } catch (error) {
+          console.error(error);
+          document.getElementById(loaderId).remove();
+          chatContainer.innerHTML += `
+                    <div class="flex gap-4 max-w-3xl mx-auto items-start">
+                        <div class="bg-rose-500 text-white p-2 rounded-lg shrink-0">
+                            <i data-lucide="alert-circle" class="w-5 h-5"></i>
+                        </div>
+                        <div class="bg-rose-50 border border-rose-200 text-rose-800 text-sm rounded-2xl p-4 w-full">
+                            Error al conectar con la API. Asegúrate de tener levantado tu servicio de FastAPI en el puerto 8000.
+                        </div>
+                    </div>
+                `;
+        }
+
+        // Desbloquear UI e inicializar iconos generados
+        input.disabled = false;
+        sendBtn.disabled = false;
+        lucide.createIcons();
+        chatContainer.scrollTop = chatContainer.scrollHeight;
+        input.focus();
+      });
+    </script>
+  </body>
+</html>
