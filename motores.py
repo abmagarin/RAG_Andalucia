@@ -15,26 +15,33 @@ def analizar_partidos_groq(prompt: str) -> dict:
     client = Groq(api_key=os.getenv("GROQ_API_KEY"))
     
     system_prompt = """
-    Eres un analizador de intenciones de voto y política para las elecciones de Andalucía.
-    Tu única tarea es analizar la consulta del usuario y determinar a qué partidos políticos se refiere.
+    Eres un clasificador estructural estricto para un sistema RAG de las elecciones de Andalucía.
+    Tu única función es detectar si el usuario ha nombrado explícitamente las siglas de un partido en su pregunta.
     
-    Debes responder OBLIGATORIAMENTE con un objeto JSON que contenga una lista llamada "partidos".
-    Las opciones válidas para añadir a esa lista son exclusivamente:
+    Debes devolver un json estructurado válido.
+    
+    REGLAS DE CLASIFICACIÓN ABSOLUTAS:
+    1. SOLO añadirás un partido a la lista si sus siglas o nombre propio aparecen explícitamente escritos en la pregunta del usuario.
+       - "¿Qué dice el PP de sanidad?" -> ["PP"]
+       - "Postura de VOX y PSOE" -> ["VOX", "PSOE"]
+    
+    2. Si la pregunta es de descubrimiento, temática o general (ej. "¿Qué partido propone X?", "¿Quién habla de Y?", "¿Qué se dice sobre Z?") SIN mencionar nombres de partidos políticos en el texto, debes clasificarlo OBLIGATORIAMENTE como "None".
+    
+    3. Está ESTRICTAMENTE PROHIBIDO adivinar, deducir o asociar temas (como inmigración, aborto, toros, vivienda, impuestos, etc.) a ningún partido basándote en tu conocimiento externo. Tú no sabes qué propone cada partido. Si no se nombra el partido en la pregunta, la respuesta SIEMPRE es "None".
+    
+    Las opciones válidas para la lista "partidos" son exclusivamente:
     - AdelanteAndalucia
     - PorAndalucia
     - VOX
     - PSOE
     - PP
-    - None (si la consulta es general y no menciona ni implica a ningún partido en específico)
-    - All (si pide explícitamente comparar o buscar información de todos los partidos)
+    - None (para consultas temáticas abiertas, preguntas de descubrimiento, saludos o ambiguas)
+    - All (solo si el usuario pide explícitamente comparar todos los partidos, ej: "Compara a todos los partidos en educación")
     
-    Ejemplo de salida esperada:
+    Ejemplo de salida json para "¿Qué partido propone cortar la inmigración?":
     {
-        "partidos": ["VOX"]
+        "partidos": ["None"]
     }
-
-    Los partidos de izquierdas son PSOE, PorAndalucia y AdelanteAndalucía.
-    PP y VOX son de derechas.
     """
     
     chat_completion = client.chat.completions.create(

@@ -1,3 +1,4 @@
 reporte_evaluacion.json
 .venv/
 .env
+__pycache__/

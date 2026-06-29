@@ -49,13 +49,18 @@ async def consultar_rag(prompt: str):
     all_chunks_perfectos = []
     
     try:
-        if "None" in partidos_detectados or "All" in partidos_detectados or not partidos_detectados:
+        if "None" in partidos_detectados or not partidos_detectados:
             resultado_vectores = buscar_propuestas(prompt=prompt, filter="None", num_chunks=15)
             chunks_iniciales = resultado_vectores.get('result', {}).get('data_array', [])
             chunks_perfectos = reordenar_con_cohere(query=prompt, chunks=chunks_iniciales, top_n=4)
             all_chunks_perfectos.extend(chunks_perfectos)
+            
         else:
-            for partido in partidos_detectados:
+            partidos_a_buscar = partidos_detectados
+            if "All" in partidos_detectados:
+                partidos_a_buscar = ["AdelanteAndalucia", "PorAndalucia", "VOX", "PSOE", "PP"]
+            
+            for partido in partidos_a_buscar:
                 nombre_archivo = f"{partido}.pdf"
                 resultado_vectores = buscar_propuestas(prompt=prompt, filter=nombre_archivo, num_chunks=10)
                 chunks_partido = resultado_vectores.get('result', {}).get('data_array', [])
